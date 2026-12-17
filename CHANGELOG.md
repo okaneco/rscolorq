@@ -1,5 +1,11 @@
 # `rscolorq` changelog
 
+## Unreleased
+The binary now preserves the alpha channel of the source image. Images with an
+alpha channel are loaded as RGBA and the output is written as an RGBA PNG with
+the original per-pixel alpha values; images without alpha still produce RGB
+PNGs.
+
 ## Version 0.2.0 - 2021-03-31
 Version bump for updating the `rand` dependency to `0.8`. No major API changes.
 
