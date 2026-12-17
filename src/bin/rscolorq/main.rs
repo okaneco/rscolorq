@@ -22,8 +22,12 @@ fn try_main() -> Result<(), Box<dyn std::error::Error>> {
         return Err("No output specified.".into());
     }
 
-    let img = image::open(opt.input)?.to_rgb8();
+    let img = image::open(opt.input)?;
+    // Preserve the alpha channel of the source image, if it has one
+    let has_alpha = img.color().has_alpha();
+    let img = img.to_rgba8();
     let (width, height) = (img.dimensions().0, img.dimensions().1);
+    let alpha_channel: Vec<u8> = img.pixels().map(|p| p.0[3]).collect();
 
     let dithering_level = if opt.dither <= 0.0 {
         eprintln!("Dithering level must be greater than 0, setting to 0.8");
@@ -42,7 +46,8 @@ fn try_main() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
 
-    let mut imgbuf = Vec::with_capacity(width as usize * height as usize * 3);
+    let channels = if has_alpha { 4 } else { 3 };
+    let mut imgbuf = Vec::with_capacity(width as usize * height as usize * channels);
     let mut quantized_image = Matrix2d::new(width as usize, height as usize);
 
     if !opt.lab {
@@ -126,11 +131,14 @@ fn try_main() -> Result<(), Box<dyn std::error::Error>> {
         }
 
         // Create the final image by color lookup from the palette
-        for &c in quantized_image.iter() {
+        for (i, &c) in quantized_image.iter().enumerate() {
             let color = palette
                 .get(c as usize)
                 .ok_or("Could not retrieve color from palette")?;
             imgbuf.extend_from_slice(color);
+            if has_alpha {
+                imgbuf.push(alpha_channel[i]);
+            }
         }
     } else {
         // Set quantization parameters
@@ -171,8 +179,11 @@ fn try_main() -> Result<(), Box<dyn std::error::Error>> {
             palette = Vec::with_capacity(opt.n as usize);
         }
 
-        // Convert image to Lab<f64>
-        let img_vec = img.into_raw();
+        // Convert image to Lab<f64>, dropping the alpha channel
+        let img_vec = img
+            .pixels()
+            .flat_map(|p| [p.0[0], p.0[1], p.0[2]])
+            .collect::<Vec<u8>>();
         let image = Matrix2d::from_vec(
             Srgb::from_raw_slice(&img_vec)
                 .iter()
@@ -201,17 +212,25 @@ fn try_main() -> Result<(), Box<dyn std::error::Error>> {
         }
 
         // Create the final image by color lookup from the palette
-        for &c in quantized_image.iter() {
+        for (i, &c) in quantized_image.iter().enumerate() {
             let color = *palette
                 .get(c as usize)
                 .ok_or("Could not retrieve color from palette")?;
             imgbuf.extend_from_slice(Srgb::into_raw_slice(&[color]));
+            if has_alpha {
+                imgbuf.push(alpha_channel[i]);
+            }
         }
     }
 
     if !opt.no_file {
         if let Some(title) = opt.output {
-            save_image(&title, &imgbuf, width, height)?;
+            let color_type = if has_alpha {
+                image::ColorType::Rgba8
+            } else {
+                image::ColorType::Rgb8
+            };
+            save_image(&title, &imgbuf, width, height, color_type)?;
         }
     }
 

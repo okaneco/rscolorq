@@ -69,6 +69,7 @@ pub fn save_image(
     imgbuf: &[u8],
     width: u32,
     height: u32,
+    color_type: image::ColorType,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let w = std::io::BufWriter::new(std::fs::File::create(output)?);
     let encoder = image::png::PngEncoder::new_with_quality(
@@ -78,7 +79,7 @@ pub fn save_image(
     );
 
     // Clean up if file is created but there's a problem writing to it
-    match encoder.encode(&imgbuf, width, height, image::ColorType::Rgb8) {
+    match encoder.encode(&imgbuf, width, height, color_type) {
         Ok(_) => {}
         Err(err) => {
             eprintln!("{}", err);
@@ -123,7 +124,7 @@ pub fn save_palette(
         *pixel = image::Rgb(color);
     }
 
-    save_image(title, &imgbuf.to_vec(), w, height)
+    save_image(title, &imgbuf.to_vec(), w, height, image::ColorType::Rgb8)
 }
 
 /// Save palette image file.
@@ -160,5 +161,5 @@ pub fn save_palette_lab(
         *pixel = image::Rgb([color.red, color.green, color.blue]);
     }
 
-    save_image(title, &imgbuf.to_vec(), w, height)
+    save_image(title, &imgbuf.to_vec(), w, height, image::ColorType::Rgb8)
 }
